@@ -1,0 +1,42 @@
+name: VT701 test APK
+on:
+  push:
+    branches: ['test/vt701-apk']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d3d0865237ce4f1cdfce4bc5f9d29ee22e244126
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+      - name: Build and verify
+        working-directory: android_app
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 'd3d0865237ce4f1cdfce4bc5f9d29ee22e244126'
+          ./gradlew --no-daemon testDebugUnitTest --tests '*VitafitVT701HandlerTest' assembleDebug
+          apk=app/build/outputs/apk/debug/openScale-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee apk-badging.txt
+          grep -q "package: name='com.health.openscale.debug'" apk-badging.txt
+          mkdir -p test-apk
+          cp "$apk" test-apk/openScale-VT701-1676-debug.apk
+          cd test-apk
+          sha256sum openScale-VT701-1676-debug.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: openScale-VT701-1676-debug
+          path: android_app/test-apk/
+          if-no-files-found: error
+          retention-days: 7
